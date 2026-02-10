@@ -1,0 +1,6 @@
+sys_paths:
+  - "/path/to/Depth-Anything-3"
+  - "/path/to/Depth-Anything-3/src"
+
+server:
+  port: 8002
