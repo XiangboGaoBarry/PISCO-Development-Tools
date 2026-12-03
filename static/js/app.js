@@ -180,7 +180,8 @@ createApp({
 
                 setTimeout(() => {
                     alert("Transcoding request sent. Reloading video...");
-                    currentVideoUrl.value = currentVideoUrl.value + "?t=" + Date.now();
+                    // 去掉旧的 query 再加时间戳，避免 ?t=...?t=... 叠加
+                    currentVideoUrl.value = currentVideoUrl.value.split('?')[0] + "?t=" + Date.now();
                     videoHasError.value = false;
                     fixing.value = false;
                 }, 5000);
@@ -339,9 +340,15 @@ createApp({
                     alert("Upload failed: " + (data.detail || res.statusText));
                     throw new Error("Upload failed");
                 }
-                setTimeout(refreshData, 2000);
+                const { filename } = await res.json();
+                // 后端在后台转码，轮询列表直到最终文件出现（最多 60s）
+                for (let i = 0; i < 30; i++) {
+                    await new Promise(r => setTimeout(r, 2000));
+                    await refreshData();
+                    if (videos.value.some(v => v.name === filename)) break;
+                }
             } catch (err) { console.error(err); if (!err.message.includes("Upload failed")) alert("Upload failed: " + err); }
-            finally { uploading.value = false; setTimeout(() => processingUpload.value = false, 8000); }
+            finally { uploading.value = false; processingUpload.value = false; }
         };
 
         const deleteVideo = async (name) => {

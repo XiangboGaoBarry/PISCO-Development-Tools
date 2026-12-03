@@ -1,6 +1,6 @@
 sys_paths:
-  - "/path/to/Depth-Anything-3"
-  - "/path/to/Depth-Anything-3/src"
+  - "/mnt/beegfs/xiangbo/Folder/Research/2026/pisco/Depth-Anything-3"
+  - "/mnt/beegfs/xiangbo/Folder/Research/2026/pisco/Depth-Anything-3/src"
 
 server:
   port: 8002

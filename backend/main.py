@@ -12,9 +12,12 @@ from contextlib import asynccontextmanager
 from .config import VIDEOS_DIR, OUTPUT_DIR, THUMB_DIR, GENERATED_VIDEOS_DIR, init_dirs
 from . import inference, wan_inference
 from .utils import (
-    sanitize_filename, decode_image, apply_mask_to_image, get_mask_overlay, 
+    sanitize_filename, decode_image, apply_mask_to_image, get_mask_overlay,
     transcode_to_h264, generate_thumbnail
 )
+from .app_logger import get_logger
+
+logger = get_logger("pisco.backend")
 from .schemas import (
     Point, SegmentationRequest, SaveRequest, DeleteRequest, FixVideoRequest, 
     CanvasGenerateRequest, VideoSessionRequest, VideoAddPointRequest, 
@@ -86,8 +89,11 @@ async def read_index():
 @app.get("/api/videos")
 def list_videos():
     videos = []
-    # 列出所有 MP4
-    files = sorted([f for f in os.listdir(VIDEOS_DIR) if not f.startswith('.') and f.endswith('.mp4')])
+    # 列出所有 MP4；temp_* 是上传后还在转码中的中间文件，转码完会被删掉，不能暴露给前端
+    files = sorted([
+        f for f in os.listdir(VIDEOS_DIR)
+        if not f.startswith('.') and not f.startswith('temp_') and f.endswith('.mp4')
+    ])
     
     for f in files:
         video_path = os.path.join(VIDEOS_DIR, f)
@@ -156,15 +162,18 @@ async def upload_video(background_tasks: BackgroundTasks, file: UploadFile = Fil
             # 上传时直接尝试标准化转码，避免后续问题
             transcode_to_h264(temp, final)
             generate_thumbnail(final, thumb)
+            logger.info(f"Upload ready: {os.path.basename(final)}")
         except Exception as e:
-            print(f"Upload processing failed: {e}")
+            logger.exception(f"Upload processing failed for {os.path.basename(temp)}: {e}")
         finally:
             if os.path.exists(temp): os.remove(temp)
 
     try:
         with open(temp_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
-        
+
+        logger.info(f"Upload received: {file.filename} -> {temp_filename} "
+                    f"({os.path.getsize(temp_path)} bytes), will transcode to {final_filename}")
         background_tasks.add_task(process_upload_task, temp_path, final_path, thumb_path)
         
         return {"status": "processing", "filename": final_filename}
@@ -178,28 +187,29 @@ def fix_video_format(req: FixVideoRequest, background_tasks: BackgroundTasks):
     file_path = os.path.join(VIDEOS_DIR, filename)
     
     if not os.path.exists(file_path):
+        logger.warning(f"fix_format requested for missing file: {filename}")
         raise HTTPException(404, "File not found")
 
     def fix_task(original_path):
         backup_path = original_path + ".old_format"
         thumb_path = os.path.join(THUMB_DIR, f"{filename}.jpg")
         try:
-            print(f"Starting repair for {filename}...")
+            logger.info(f"Repair start: {filename}")
             # 1. 备份原文件
             if os.path.exists(backup_path): os.remove(backup_path)
             os.rename(original_path, backup_path)
-            
+
             # 2. 转码
             transcode_to_h264(backup_path, original_path)
-            
+
             # 3. 刷新缩略图
             generate_thumbnail(original_path, thumb_path)
-            
-            print(f"Repair successful: {filename}")
+
+            logger.info(f"Repair successful: {filename}")
             # 可选：修复成功后保留备份还是删除？这里保留以便调试
-            # os.remove(backup_path) 
+            # os.remove(backup_path)
         except Exception as e:
-            print(f"Repair failed: {e}")
+            logger.exception(f"Repair failed for {filename}: {e}")
             # 失败回滚
             if os.path.exists(backup_path):
                 if os.path.exists(original_path): os.remove(original_path)

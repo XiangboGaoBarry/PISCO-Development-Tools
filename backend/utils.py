@@ -2,8 +2,13 @@ import os
 import io
 import base64
 import subprocess
+import time
 import numpy as np
 from PIL import Image
+
+from .app_logger import get_logger
+
+logger = get_logger("pisco.video")
 
 def sanitize_filename(filename: str) -> str:
     return os.path.basename(filename)
@@ -50,12 +55,30 @@ def transcode_to_h264(input_path: str, output_path: str):
         '-movflags', '+faststart', 
         output_path
     ]
-    print(f"Executing: {' '.join(cmd)}")
-    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    logger.info(f"Transcode start: {input_path} -> {output_path}")
+    t0 = time.time()
+    result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if result.returncode != 0:
+        # 只留 stderr 末尾，ffmpeg 真正的报错在最后几行
+        tail = "\n".join(result.stderr.strip().splitlines()[-15:])
+        logger.error(f"Transcode FAILED ({input_path}): exit {result.returncode}\n{tail}")
+        raise subprocess.CalledProcessError(result.returncode, cmd, stderr=result.stderr)
+    logger.info(f"Transcode done in {time.time() - t0:.1f}s: {output_path} "
+                f"({os.path.getsize(output_path)} bytes)")
 
 def generate_thumbnail(video_path, thumb_path):
     cmd = [
-        'ffmpeg', '-y', '-ss', '00:00:01', '-i', video_path, 
+        'ffmpeg', '-y', '-ss', '00:00:01', '-i', video_path,
         '-vframes', '1', '-q:v', '5', thumb_path
     ]
-    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if result.returncode != 0 or not os.path.exists(thumb_path):
+        # 视频不足 1s 时 -ss 00:00:01 取不到帧，回退到首帧
+        cmd_first = [
+            'ffmpeg', '-y', '-i', video_path,
+            '-vframes', '1', '-q:v', '5', thumb_path
+        ]
+        result = subprocess.run(cmd_first, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        if result.returncode != 0 or not os.path.exists(thumb_path):
+            tail = "\n".join(result.stderr.strip().splitlines()[-8:])
+            logger.warning(f"Thumbnail failed for {video_path}: exit {result.returncode}\n{tail}")

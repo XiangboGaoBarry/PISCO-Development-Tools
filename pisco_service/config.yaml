@@ -14,9 +14,11 @@ removal:
   num_frames: 117
 
 sys_paths:
-  - "/path/to/PISCO"
+  - "/mnt/beegfs/xiangbo/Folder/Research/2026/pisco/PISCO"
 
+# 注意: 本服务用 CUDA_VISIBLE_DEVICES=0,1,6,7 启动(物理 GPU 2-5 被其他任务占用)
+# 因此这里的索引是重映射后的: 0->物理0, 1->物理1, 2->物理6, 3->物理7
 gpu_assignment:
   removal: [0]
   standard: [1]
-  advanced: [2, 3, 4, 5, 6, 7]
+  advanced: [2, 3]

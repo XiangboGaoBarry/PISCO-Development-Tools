@@ -1,4 +1,5 @@
 import os
+import sys
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 import torch
 import multiprocessing as mp
@@ -130,6 +131,8 @@ class ModelManager:
             torch_dtype=torch.bfloat16,
             device="cuda",
             model_configs=[
+                # Removal-1.3B ships only the VACE adapter; the frozen base DiT comes from Wan2.1-T2V-1.3B
+                ModelConfig(model_id="Wan-AI/Wan2.1-T2V-1.3B", origin_file_pattern="diffusion_pytorch_model*.safetensors"),
                 ModelConfig(model_id="xiangbog/Removal-1.3B", origin_file_pattern="diffusion_pytorch_model*.safetensors"),
                 ModelConfig(model_id="xiangbog/Removal-1.3B", origin_file_pattern="models_t5_umt5-xxl-enc-bf16.safetensors"),
                 ModelConfig(model_id="xiangbog/Removal-1.3B", origin_file_pattern="Wan2.1_VAE.safetensors"),
@@ -358,6 +361,10 @@ def persistent_worker_process(assigned_queue: mp.Queue, output_queue: mp.Queue, 
     Loads model ONCE, then loops processing jobs from assigned_queue.
     """
     device = f"cuda:{gpu_index}"
+    # from_pretrained hardcodes device="cuda"; pin the default device so each
+    # worker actually lands on its assigned GPU
+    if torch.cuda.is_available():
+        torch.cuda.set_device(gpu_index)
     manager = ModelManager()
     print(f"[Worker GPU:{gpu_index}] Initializing process. Loading {model_type}...")
     

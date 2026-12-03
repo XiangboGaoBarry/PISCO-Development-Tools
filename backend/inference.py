@@ -19,8 +19,7 @@ def load_sam3_model():
     global model, processor
     print("Loading SAM 3 Model...")
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    sam3_root = os.path.join(os.path.dirname(sam3.__file__), "..")
-    bpe_path = f"{sam3_root}/assets/bpe_simple_vocab_16e6.txt.gz"
+    bpe_path = os.path.join(os.path.dirname(sam3.__file__), "assets", "bpe_simple_vocab_16e6.txt.gz")
 
     try:
         model = build_sam3_image_model(bpe_path=bpe_path, enable_inst_interactivity=True)
